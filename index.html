@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>東横イン空室チェック</title>
+<meta name="description" content="東横インの空室を、保存した条件ですぐに確認できます。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏨</text></svg>">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <h1>東横イン空室チェック</h1>
+  <button id="add" class="primary">＋ 条件を追加</button>
+</header>
+
+<main>
+  <div id="notice" class="notice" hidden></div>
+  <p id="empty" class="empty" hidden>
+    検索条件がまだありません。「＋ 条件を追加」から、エリアのホテルを選ぶか、東横イン公式サイトの検索結果の URL を貼り付けて追加してください。<br>
+    条件はこのブラウザに保存され、次に開いたときにも残ります。
+  </p>
+  <ul id="list" class="list"></ul>
+</main>
+
+<footer class="foot">
+  <p>空室・価格は東横イン公式サイト（www.toyoko-inn.com）から取得しています。予約は各ホテルのリンクから公式サイトで行ってください。</p>
+  <p class="copy">&copy;K.Maeda</p>
+</footer>
+
+<dialog id="editor">
+  <form id="form" method="dialog">
+    <h2 id="editorTitle">条件を追加</h2>
+
+    <label class="field">名前（空欄ならエリア名・ホテル名）
+      <input id="fName" type="text" maxlength="60">
+    </label>
+
+    <fieldset>
+      <legend>行き先</legend>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab" data-tab="area" aria-selected="true">エリアから</button>
+        <button type="button" class="tab" data-tab="url" aria-selected="false">URLから</button>
+      </div>
+      <div data-pane="area">
+        <div class="row">
+          <label class="field">都道府県<select id="fPref"><option value="">選んでください</option></select></label>
+          <label class="field">エリア<select id="fArea" disabled></select></label>
+        </div>
+      </div>
+      <div data-pane="url" hidden>
+        <label class="field">公式サイトの検索結果の URL（エリア・都道府県・ホテル）
+          <input id="fUrl" type="url" placeholder="https://www.toyoko-inn.com/search/result/?area=…">
+        </label>
+        <button type="button" id="fUrlLoad">読み込む</button>
+      </div>
+      <p id="hotelMsg" class="muted"></p>
+      <div id="hotelBox" hidden>
+        <div class="row tight">
+          <button type="button" id="allOn" class="link">すべて選ぶ</button>
+          <button type="button" id="allOff" class="link">すべて外す</button>
+        </div>
+        <ul id="hotelList" class="checks"></ul>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>宿泊条件</legend>
+      <div class="row">
+        <label class="field">チェックイン<input id="fIn" type="date" required></label>
+        <label class="field">チェックアウト<input id="fOut" type="date" required></label>
+      </div>
+      <p id="nights" class="muted"></p>
+      <div class="row">
+        <label class="field">人数<select id="fPeople"></select></label>
+        <label class="field">部屋数<select id="fRooms"></select></label>
+        <label class="field">喫煙
+          <select id="fSmoking">
+            <option value="all">指定なし</option>
+            <option value="noSmoking">禁煙</option>
+            <option value="smoking">喫煙</option>
+          </select>
+        </label>
+      </div>
+      <label class="field">部屋タイプ（部分一致。複数はカンマ区切り。空欄ならすべて）
+        <input id="fTypes" type="text" placeholder="例: シングル, ダブル">
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>価格条件</legend>
+      <label class="field">1泊あたりの上限価格（円。0 で上限なし）
+        <input id="fMax" type="number" min="0" step="500" inputmode="numeric">
+      </label>
+      <label class="check"><input id="fMember" type="checkbox"> 東横INNクラブ会員価格で判定する</label>
+    </fieldset>
+
+    <p id="formError" class="error" hidden></p>
+    <div class="actions">
+      <button type="button" id="cancel">キャンセル</button>
+      <button type="submit" id="save" class="primary">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="passDialog">
+  <form id="passForm" method="dialog">
+    <h2>合言葉</h2>
+    <p>このページを使うには合言葉が必要です。</p>
+    <label class="field">合言葉<input id="pass" type="password" autocomplete="current-password" required></label>
+    <div class="actions"><button type="submit" class="primary">OK</button></div>
+  </form>
+</dialog>
+
+<template id="cardTpl">
+  <li class="card">
+    <div class="cardHead">
+      <div>
+        <h3 class="name"></h3>
+        <p class="summary muted"></p>
+        <p class="sub muted"></p>
+      </div>
+      <div class="cardMenu">
+        <button type="button" class="link act-share">共有リンク</button>
+        <button type="button" class="link act-edit">編集</button>
+        <button type="button" class="link danger act-delete">削除</button>
+      </div>
+    </div>
+    <p class="stale warn" hidden>チェックインの日付が過ぎています。</p>
+    <button type="button" class="primary act-check"><span class="spinner" hidden></span><span class="label">この条件で今すぐチェック</span></button>
+    <p class="checked muted"></p>
+    <ul class="results"></ul>
+  </li>
+</template>
+</body>
+</html>
