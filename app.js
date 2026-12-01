@@ -9,6 +9,8 @@ const PASS_KEY = "bookmonitor.web.passphrase";
 /** サイトに負荷をかけないよう、リクエスト間に空ける時間 */
 const REQUEST_INTERVAL_MS = 3000;
 const MAX_HOTELS = 50;
+/** 1泊あたりの上限価格の初期値（円） */
+const DEFAULT_MAX_PRICE = 11000;
 /** 出張では使えないプラン（判定から除外する） */
 const RESTRICTED_PLAN_KEYWORDS = ["学割", "受験生"];
 
@@ -118,7 +120,7 @@ function normalize(c) {
     smoking: ["all", "smoking", "noSmoking"].includes(c.smoking) ? c.smoking : "all",
     hotels,
     roomTypes: (Array.isArray(c.roomTypes) ? c.roomTypes : []).filter((s) => typeof s === "string" && s.trim()).slice(0, 10),
-    maxPricePerNight: int(c.maxPricePerNight, 12000, 0, 10_000_000),
+    maxPricePerNight: int(c.maxPricePerNight, DEFAULT_MAX_PRICE, 0, 10_000_000),
     useMembershipPrice: c.useMembershipPrice === true,
   };
 }
@@ -626,7 +628,7 @@ function openEditor(c) {
   $("fRooms").value = String(c?.rooms ?? 1);
   $("fSmoking").value = c?.smoking ?? "all";
   $("fTypes").value = (c?.roomTypes ?? []).join(", ");
-  $("fMax").value = String(c?.maxPricePerNight ?? 12000);
+  $("fMax").value = String(c?.maxPricePerNight ?? DEFAULT_MAX_PRICE);
   $("fMember").checked = c?.useMembershipPrice ?? false;
 
   editor.area = c?.area ?? null;
