@@ -720,3 +720,5 @@ addEventListener("hashchange", () => {
   render();
 });
 render();
+// 開いたときに合言葉を確かめる（必要なら、ここで一度だけ聞く）
+api({ action: "ping" }).catch(() => {});
