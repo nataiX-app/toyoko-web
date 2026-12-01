@@ -197,6 +197,10 @@ let passResolve = null;
 function askPass() {
   return new Promise((resolve) => {
     passResolve = resolve;
+    // すでに合言葉を入れていれば、それが違っていた（または変わった）
+    $("passMsg").textContent = getPass()
+      ? "合言葉が違います。もう一度入力してください。"
+      : "このページを使うには合言葉が必要です。";
     $("pass").value = "";
     $("passDialog").showModal();
   });
