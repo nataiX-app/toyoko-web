@@ -8,7 +8,7 @@ const STORE_KEY = "bookmonitor.web.conditions.v1";
 const PASS_KEY = "bookmonitor.web.passphrase";
 /** サイトに負荷をかけないよう、リクエスト間に空ける時間 */
 const REQUEST_INTERVAL_MS = 3000;
-const MAX_HOTELS = 50;
+const MAX_HOTELS = 80;
 /** 1泊あたりの上限価格の初期値（円） */
 const DEFAULT_MAX_PRICE = 11000;
 /** 出張では使えないプラン（判定から除外する） */
@@ -140,8 +140,8 @@ function normalizeDestinations(c) {
       type: d.type,
       id: d.id,
       pref: d.type === "prefecture" ? d.id : Number.isInteger(d.pref) ? d.pref : null,
-      name: typeof d.name === "string" && d.name ? d.name.slice(0, 60)
-        : d.type === "prefecture" ? PREFECTURES[d.id - 1]?.name ?? "" : "",
+      name: d.type === "prefecture" ? `${PREFECTURES[d.id - 1]?.name ?? ""}すべて`
+        : typeof d.name === "string" ? d.name.slice(0, 60) : "",
     }))
     .filter((d) => !seen.has(destKey(d)) && seen.add(destKey(d)))
     .slice(0, 10);
@@ -516,10 +516,12 @@ async function showAreas(prefId) {
   }
   if (editor.pref !== prefId) return;
   $("areaMsg").textContent = "";
-  // エリアに分かれていない県は都道府県単位で探す
-  const options = areas.length
-    ? areas.map((a) => ({ type: "area", id: a.id, pref: prefId, name: a.name }))
-    : [{ type: "prefecture", id: prefId, pref: prefId, name: PREFECTURES[prefId - 1].name }];
+  // 先頭は都道府県全体（エリアに分かれていない県はこれだけ）
+  const prefName = `${PREFECTURES[prefId - 1].name}すべて`;
+  const options = [
+    { type: "prefecture", id: prefId, pref: prefId, name: prefName },
+    ...areas.map((a) => ({ type: "area", id: a.id, pref: prefId, name: a.name })),
+  ];
   for (const d of options) {
     const li = document.createElement("li");
     const label = document.createElement("label");
@@ -527,7 +529,7 @@ async function showAreas(prefId) {
     box.type = "checkbox";
     box.checked = editor.dests.some((x) => destKey(x) === destKey(d));
     box.onchange = () => (box.checked ? addDest(d) : removeDest(d));
-    label.append(box, document.createTextNode(areas.length ? d.name : `${d.name}（県内すべて）`));
+    label.append(box, document.createTextNode(d.name));
     li.append(label);
     ul.append(li);
   }
@@ -563,7 +565,7 @@ async function loadDestHotels(dest, selectAll) {
     const params = dest.type === "area" ? { area: dest.id } : { prefecture: dest.id };
     const res = await api({ action: "hotels", ...params, ...condParams(formCond()) });
     dest.hotels = res.hotels;
-    if (res.name) dest.name = res.name;
+    if (res.name && dest.type === "area") dest.name = res.name;
     if (selectAll) for (const h of res.hotels) editor.selected.add(h.code);
   } catch (e) {
     dest.hotels = [];
