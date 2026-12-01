@@ -54,12 +54,10 @@ function displayDate(ymd) {
   return `${m}/${d}(${w})`;
 }
 
-const SMOKING_LABEL = { all: "指定なし", smoking: "喫煙", noSmoking: "禁煙" };
+const SMOKING_LABEL = { all: "禁煙・喫煙どちらでも", smoking: "喫煙のみ", noSmoking: "禁煙のみ" };
 
 function summary(c) {
-  return `${displayDate(c.checkin)}〜${displayDate(c.checkout)}（${nightsOf(c)}泊）  ${c.people}名 ${c.rooms}室  喫煙: ${
-    SMOKING_LABEL[c.smoking] ?? c.smoking
-  }`;
+  return `${displayDate(c.checkin)}〜${displayDate(c.checkout)}（${nightsOf(c)}泊）  ${c.people}名 ${c.rooms}室  ${SMOKING_LABEL[c.smoking] ?? c.smoking}`;
 }
 
 // MARK: - 保存（このブラウザの localStorage）
