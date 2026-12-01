@@ -95,6 +95,27 @@
   </form>
 </dialog>
 
+<!-- 確認（ブラウザ標準の confirm はサイトのドメインが出るので使わない） -->
+<dialog id="confirmDialog" class="small">
+  <form method="dialog">
+    <p id="confirmMsg" class="dialogMsg"></p>
+    <div class="actions">
+      <button type="submit" value="cancel">キャンセル</button>
+      <button type="submit" value="ok" id="confirmOk" class="primary"></button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 共有リンクをコピーできなかったときに表示する -->
+<dialog id="linkDialog" class="small">
+  <form method="dialog">
+    <p class="dialogMsg">この条件のリンク</p>
+    <input id="linkText" type="text" readonly>
+    <p class="muted">コピーしてお使いください。開くと、その人のブラウザに同じ条件が追加されます。</p>
+    <div class="actions"><button type="submit" class="primary">閉じる</button></div>
+  </form>
+</dialog>
+
 <dialog id="passDialog">
   <form id="passForm" method="dialog">
     <h2>合言葉</h2>

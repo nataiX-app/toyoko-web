@@ -381,8 +381,27 @@ async function runCheck(id) {
   }
 }
 
-function removeCondition(c) {
-  if (!confirm(`「${c.name || c.hotels[0].name}」を削除しますか？`)) return;
+/** 確認ダイアログ。OK なら true */
+function confirmDialog(message, okLabel, { danger = false } = {}) {
+  const d = $("confirmDialog");
+  $("confirmMsg").textContent = message;
+  $("confirmOk").textContent = okLabel;
+  $("confirmOk").classList.toggle("danger", danger);
+  d.returnValue = "";
+  d.showModal();
+  return new Promise((resolve) => {
+    d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true });
+  });
+}
+
+function showLink(url) {
+  $("linkText").value = url;
+  $("linkDialog").showModal();
+  $("linkText").select();
+}
+
+async function removeCondition(c) {
+  if (!(await confirmDialog(`「${c.name || c.hotels[0].name}」を削除しますか？`, "削除", { danger: true }))) return;
   conditions = conditions.filter((x) => x.id !== c.id);
   results.delete(c.id);
   saveConditions();
@@ -399,7 +418,7 @@ async function share(c) {
     await navigator.clipboard.writeText(url);
     notice("この条件のリンクをコピーしました。開くと、その人のブラウザに同じ条件が追加されます。");
   } catch (e) {
-    if (e?.name !== "AbortError") prompt("この条件のリンク", url);
+    if (e?.name !== "AbortError") showLink(url);
   }
 }
 

@@ -125,6 +125,10 @@ dialog {
 dialog::backdrop { background: rgba(0, 0, 0, .4); }
 dialog form { padding: 16px 18px; }
 dialog h2 { margin: 0 0 12px; font-size: 18px; }
+dialog.small { width: min(440px, calc(100vw - 32px)); }
+.dialogMsg { margin: 4px 0 12px; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+button.primary.danger { background: var(--err); border-color: var(--err); }
+#linkText { width: 100%; box-sizing: border-box; }
 
 fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 12px 0; padding: 8px 12px 12px; min-width: 0; }
 legend { padding: 0 6px; font-weight: 600; }
