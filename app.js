@@ -421,7 +421,8 @@ function importFromHash() {
     notice("共有リンクの条件を読み取れませんでした。");
     return;
   }
-  const key = (x) => JSON.stringify({ ...x, id: "" });
+  // 行き先は種類と id だけで比べる（Mac 版のリンクはエリアの都道府県・名前が空で、編集・保存すると補われるため）
+  const key = (x) => JSON.stringify({ ...x, id: "", destinations: x.destinations.map(destKey) });
   if (!conditions.some((x) => key(x) === key(c))) {
     conditions.unshift(c);
     saveConditions();
