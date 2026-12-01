@@ -134,8 +134,10 @@ legend { padding: 0 6px; font-weight: 600; }
 .row > .field { flex: 1 1 140px; }
 .row.tight { gap: 4px; }
 
-.tabs { display: flex; gap: 6px; margin-bottom: 6px; }
-.tab[aria-selected="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.checks.areas { max-height: 200px; }
+.checks .groupHead { padding: 6px 10px; font-size: 13px; font-weight: 600; color: var(--muted); background: var(--gray-bg); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.chip { padding: 4px 10px; border-radius: 999px; border-color: var(--accent); color: var(--accent); font-size: 13px; }
 
 .checks { list-style: none; margin: 4px 0 0; padding: 0; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
 .checks li { border-bottom: 1px solid var(--line); }

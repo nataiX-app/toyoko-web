@@ -111,8 +111,7 @@ function normalize(c) {
   return {
     id: typeof c.id === "string" ? c.id : crypto.randomUUID(),
     name: typeof c.name === "string" ? c.name.slice(0, 60) : "",
-    area: Number.isInteger(c.area) ? c.area : null,
-    prefecture: Number.isInteger(c.prefecture) ? c.prefecture : null,
+    destinations: normalizeDestinations(c),
     checkin: c.checkin,
     checkout: c.checkout,
     people: int(c.people, 1, 1, 9),
@@ -124,6 +123,31 @@ function normalize(c) {
     useMembershipPrice: c.useMembershipPrice === true,
   };
 }
+
+/**
+ * 行き先（ホテル一覧を取る単位）。type は area（エリア）か prefecture（エリアに分かれていない県）。
+ * pref は都道府県 id（以前の形式から読んだ area は不明なので null）
+ */
+function normalizeDestinations(c) {
+  const list = Array.isArray(c.destinations) ? [...c.destinations] : [];
+  // 以前の形式（エリアか都道府県を1つだけ持つ）
+  if (Number.isInteger(c.area)) list.push({ type: "area", id: c.area });
+  else if (Number.isInteger(c.prefecture)) list.push({ type: "prefecture", id: c.prefecture });
+  const seen = new Set();
+  return list
+    .filter((d) => d && (d.type === "area" || d.type === "prefecture") && Number.isInteger(d.id))
+    .map((d) => ({
+      type: d.type,
+      id: d.id,
+      pref: d.type === "prefecture" ? d.id : Number.isInteger(d.pref) ? d.pref : null,
+      name: typeof d.name === "string" && d.name ? d.name.slice(0, 60)
+        : d.type === "prefecture" ? PREFECTURES[d.id - 1]?.name ?? "" : "",
+    }))
+    .filter((d) => !seen.has(destKey(d)) && seen.add(destKey(d)))
+    .slice(0, 10);
+}
+
+const destKey = (d) => `${d.type}:${d.id}`;
 
 // MARK: - 共有リンク（#c=<base64url の JSON>）
 
@@ -409,16 +433,14 @@ function importFromHash() {
 
 const editor = {
   editingId: null,
-  tab: "area",
-  /** 選べるホテル（エリアの一覧、または URL のホテル） */
-  hotels: [],
+  /** 選んだ行き先（エリア）。hotels はそのエリアのホテル（読み込み中は null） */
+  dests: [],
+  /** 行き先に含まれないホテル（以前に URL から追加した条件など） */
+  extraHotels: [],
   selected: new Set(),
-  /** 行き先 */
-  area: null,
-  prefecture: null,
-  destName: "",
   areasByPref: null,
-  loadSeq: 0,
+  /** 一覧に出している都道府県 */
+  pref: null,
 };
 
 function setupEditor() {
@@ -434,14 +456,7 @@ function setupEditor() {
   }
   for (const id of ["fPeople", "fRooms"]) for (let i = 1; i <= 9; i++) $(id).append(new Option(String(i), i));
 
-  for (const t of document.querySelectorAll(".tab")) t.onclick = () => setTab(t.dataset.tab);
-  pref.onchange = onPrefChange;
-  $("fArea").onchange = () => {
-    editor.area = Number($("fArea").value) || null;
-    editor.prefecture = null;
-    loadHotels();
-  };
-  $("fUrlLoad").onclick = loadFromURL;
+  pref.onchange = () => showAreas(Number(pref.value) || null);
   $("fIn").onchange = () => {
     // チェックインを変えたら泊数を保ってチェックアウトも移動する
     const n = Number($("nights").dataset.n) || 1;
@@ -465,12 +480,6 @@ function setupEditor() {
   };
 }
 
-function setTab(tab) {
-  editor.tab = tab;
-  for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", String(t.dataset.tab === tab));
-  for (const p of document.querySelectorAll("[data-pane]")) p.hidden = p.dataset.pane !== tab;
-}
-
 function updateNights() {
   const c = { checkin: $("fIn").value, checkout: $("fOut").value };
   const ok = c.checkin && c.checkout && c.checkout > c.checkin;
@@ -487,120 +496,157 @@ async function ensureAreas() {
   return areas;
 }
 
-async function onPrefChange() {
-  const prefId = Number($("fPref").value) || null;
-  const sel = $("fArea");
-  sel.replaceChildren();
-  sel.disabled = true;
-  editor.area = null;
-  editor.prefecture = null;
-  showHotels([]);
-  if (!prefId) return;
-  $("hotelMsg").textContent = "エリアを読み込んでいます…";
-  try {
-    const areas = (await ensureAreas())[prefId] ?? [];
-    if (areas.length === 0) {
-      // エリアに分かれていない県は都道府県単位で探す
-      sel.append(new Option("（県内すべて）", ""));
-      editor.prefecture = prefId;
-      await loadHotels();
-    } else {
-      sel.append(new Option("選んでください", ""));
-      for (const a of areas) sel.append(new Option(a.name, a.id));
-      sel.disabled = false;
-      $("hotelMsg").textContent = "";
-    }
-  } catch (e) {
-    $("hotelMsg").textContent = `エリアを読み込めませんでした: ${e.message}`;
-  }
-}
-
-async function loadHotels(keepSelection = false) {
-  if (!editor.area && !editor.prefecture) {
-    showHotels([]);
+/** 都道府県のエリアをチェックボックスで出す（選んだエリアは都道府県を切り替えても残る） */
+async function showAreas(prefId) {
+  editor.pref = prefId;
+  const ul = $("areaList");
+  ul.replaceChildren();
+  ul.hidden = true;
+  if (!prefId) {
+    $("areaMsg").textContent = "";
     return;
   }
-  const seq = ++editor.loadSeq;
-  $("hotelMsg").textContent = "ホテルを読み込んでいます…";
-  $("hotelBox").hidden = true;
+  $("areaMsg").textContent = "エリアを読み込んでいます…";
+  let areas;
   try {
-    const params = editor.area ? { area: editor.area } : { prefecture: editor.prefecture };
-    const res = await api({ action: "hotels", ...params, ...condParams(formCond()) });
-    if (seq !== editor.loadSeq) return;
-    editor.destName = res.name || PREFECTURES[editor.prefecture - 1]?.name || "";
-    if (!keepSelection) editor.selected = new Set(res.hotels.map((h) => h.code));
-    showHotels(res.hotels);
+    areas = (await ensureAreas())[prefId] ?? [];
   } catch (e) {
-    if (seq === editor.loadSeq) $("hotelMsg").textContent = `ホテルを読み込めませんでした: ${e.message}`;
+    $("areaMsg").textContent = `エリアを読み込めませんでした: ${e.message}`;
+    return;
   }
-}
-
-function showHotels(hotels) {
-  editor.hotels = hotels;
-  const ul = $("hotelList");
-  ul.replaceChildren();
-  for (const h of hotels) {
+  if (editor.pref !== prefId) return;
+  $("areaMsg").textContent = "";
+  // エリアに分かれていない県は都道府県単位で探す
+  const options = areas.length
+    ? areas.map((a) => ({ type: "area", id: a.id, pref: prefId, name: a.name }))
+    : [{ type: "prefecture", id: prefId, pref: prefId, name: PREFECTURES[prefId - 1].name }];
+  for (const d of options) {
     const li = document.createElement("li");
     const label = document.createElement("label");
     const box = document.createElement("input");
     box.type = "checkbox";
-    box.checked = editor.selected.has(h.code);
-    box.onchange = () => (box.checked ? editor.selected.add(h.code) : editor.selected.delete(h.code));
-    label.append(box, document.createTextNode(h.name));
+    box.checked = editor.dests.some((x) => destKey(x) === destKey(d));
+    box.onchange = () => (box.checked ? addDest(d) : removeDest(d));
+    label.append(box, document.createTextNode(areas.length ? d.name : `${d.name}（県内すべて）`));
     li.append(label);
     ul.append(li);
   }
-  $("hotelBox").hidden = hotels.length === 0;
-  $("hotelMsg").textContent = hotels.length ? `${hotels.length}軒` : "";
+  ul.hidden = false;
+}
+
+async function addDest(d) {
+  if (editor.dests.some((x) => destKey(x) === destKey(d))) return;
+  const dest = { ...d, hotels: null, error: null };
+  editor.dests.push(dest);
+  showHotels();
+  await loadDestHotels(dest, true);
+}
+
+function removeDest(d) {
+  const dest = editor.dests.find((x) => destKey(x) === destKey(d));
+  if (!dest) return;
+  editor.dests = editor.dests.filter((x) => x !== dest);
+  const stillListed = new Set(allHotels().map((h) => h.code));
+  for (const h of dest.hotels ?? []) if (!stillListed.has(h.code)) editor.selected.delete(h.code);
+  showHotels();
+  if (editor.pref) syncAreaChecks();
+}
+
+function syncAreaChecks() {
+  // チップの「×」で外したときに、エリアのチェックも外す
+  showAreas(editor.pref);
+}
+
+/** 行き先のホテル一覧を読む。selectAll なら全軒を選んだ状態にする */
+async function loadDestHotels(dest, selectAll) {
+  try {
+    const params = dest.type === "area" ? { area: dest.id } : { prefecture: dest.id };
+    const res = await api({ action: "hotels", ...params, ...condParams(formCond()) });
+    dest.hotels = res.hotels;
+    if (res.name) dest.name = res.name;
+    if (selectAll) for (const h of res.hotels) editor.selected.add(h.code);
+  } catch (e) {
+    dest.hotels = [];
+    dest.error = e.message;
+  }
+  if (editor.dests.includes(dest)) showHotels();
+}
+
+/** 一覧に出ているホテル（行き先の順、重複なし） */
+function allHotels() {
+  const seen = new Set();
+  const list = [];
+  for (const h of [...editor.dests.flatMap((d) => d.hotels ?? []), ...editor.extraHotels]) {
+    if (!seen.has(h.code)) {
+      seen.add(h.code);
+      list.push(h);
+    }
+  }
+  return list;
+}
+
+function showHotels() {
+  // 選んだエリアのチップ
+  const chips = $("destChips");
+  chips.replaceChildren();
+  for (const d of editor.dests) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    b.textContent = `${d.name || "エリア"} ×`;
+    b.setAttribute("aria-label", `${d.name} を外す`);
+    b.onclick = () => removeDest(d);
+    chips.append(b);
+  }
+  chips.hidden = editor.dests.length === 0;
+
+  // エリアごとにホテルを並べる
+  const ul = $("hotelList");
+  ul.replaceChildren();
+  const shown = new Set();
+  const groups = [
+    ...editor.dests.map((d) => ({ title: d.name || "エリア", hotels: d.hotels, error: d.error })),
+    { title: editor.dests.length ? "その他" : "", hotels: editor.extraHotels, error: null },
+  ];
+  for (const g of groups) {
+    const hotels = (g.hotels ?? []).filter((h) => !shown.has(h.code));
+    if (g.hotels && hotels.length === 0 && !g.error) continue;
+    if (g.title) {
+      const head = document.createElement("li");
+      head.className = "groupHead";
+      head.textContent = g.hotels === null ? `${g.title}（読み込み中…）`
+        : g.error ? `${g.title}（読み込めませんでした: ${g.error}）` : `${g.title}（${hotels.length}軒）`;
+      ul.append(head);
+    }
+    for (const h of hotels) {
+      shown.add(h.code);
+      const li = document.createElement("li");
+      const label = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = editor.selected.has(h.code);
+      box.onchange = () => {
+        box.checked ? editor.selected.add(h.code) : editor.selected.delete(h.code);
+        updateHotelCount();
+      };
+      label.append(box, document.createTextNode(h.name));
+      li.append(label);
+      ul.append(li);
+    }
+  }
+  $("hotelBox").hidden = ul.childElementCount === 0;
+  updateHotelCount();
+}
+
+function updateHotelCount() {
+  const total = allHotels().length;
+  const n = allHotels().filter((h) => editor.selected.has(h.code)).length;
+  $("hotelMsg").textContent = total ? `${n} / ${total}軒を選択${n > MAX_HOTELS ? `（${MAX_HOTELS}軒まで）` : ""}` : "";
 }
 
 function setAll(on) {
-  editor.selected = new Set(on ? editor.hotels.map((h) => h.code) : []);
-  showHotels(editor.hotels);
-}
-
-/** 公式サイトの検索結果 URL から行き先と宿泊条件を読む（ToyokoClient.parseSearchURL と同じ） */
-async function loadFromURL() {
-  let u;
-  try {
-    u = new URL($("fUrl").value.trim());
-  } catch {
-    $("hotelMsg").textContent = "URL を解釈できませんでした";
-    return;
-  }
-  const q = u.searchParams;
-  const start = q.get("start");
-  if (!start || !/^\d{4}-\d{2}-\d{2}$/.test(start)) {
-    $("hotelMsg").textContent = "URL に宿泊日（start）がありません。公式サイトで日付を指定して検索した結果の URL を貼り付けてください";
-    return;
-  }
-  const end = /^\d{4}-\d{2}-\d{2}$/.test(q.get("end") ?? "") ? q.get("end") : addDays(start, 1);
-  $("fIn").value = start;
-  $("fOut").value = end;
-  $("fPeople").value = q.get("people") ?? "1";
-  $("fRooms").value = q.get("room") ?? "1";
-  $("fSmoking").value = ["all", "smoking", "noSmoking"].includes(q.get("smoking")) ? q.get("smoking") : "all";
-  updateNights();
-
-  const hotel = q.get("hotel");
-  editor.area = Number(q.get("area")) || null;
-  editor.prefecture = editor.area ? null : Number(q.get("prefecture")) || null;
-  if (hotel) {
-    editor.area = editor.prefecture = null;
-    $("hotelMsg").textContent = "ホテルを読み込んでいます…";
-    try {
-      const h = await api({ action: "hotel", code: hotel, ...condParams(formCond()) });
-      editor.destName = h.name;
-      editor.selected = new Set([h.code]);
-      showHotels([{ code: h.code, name: h.name }]);
-    } catch (e) {
-      $("hotelMsg").textContent = `ホテルを読み込めませんでした: ${e.message}`;
-    }
-  } else if (editor.area || editor.prefecture) {
-    await loadHotels();
-  } else {
-    $("hotelMsg").textContent = "URL にエリア・都道府県・ホテルの指定がありません";
-  }
+  editor.selected = new Set(on ? allHotels().map((h) => h.code) : []);
+  showHotels();
 }
 
 function formCond() {
@@ -618,10 +664,8 @@ function formCond() {
 
 function openEditor(c) {
   editor.editingId = c?.id ?? null;
-  editor.loadSeq++;
   $("editorTitle").textContent = c ? "条件を編集" : "条件を追加";
   $("formError").hidden = true;
-  $("fUrl").value = "";
   $("fName").value = c?.name ?? "";
   const today = todayJST();
   $("fIn").value = c?.checkin ?? today;
@@ -635,38 +679,43 @@ function openEditor(c) {
   $("fMax").value = String(c?.maxPricePerNight ?? DEFAULT_MAX_PRICE);
   $("fMember").checked = c?.useMembershipPrice ?? false;
 
-  editor.area = c?.area ?? null;
-  editor.prefecture = c?.prefecture ?? null;
-  editor.destName = "";
+  // 編集時は、エリアのホテル一覧を読み直すまで保存済みのホテルを「その他」に出しておく
+  editor.dests = (c?.destinations ?? []).map((d) => ({ ...d, hotels: null, error: null }));
+  editor.extraHotels = [...(c?.hotels ?? [])];
   editor.selected = new Set((c?.hotels ?? []).map((h) => h.code));
   $("fPref").value = "";
-  $("fArea").replaceChildren();
-  $("fArea").disabled = true;
-  setTab(c && !c.area && !c.prefecture ? "url" : "area");
-  showHotels(c?.hotels ?? []);
+  showAreas(null);
+  showHotels();
   $("editor").showModal();
-
-  // 編集時はエリアのホテル一覧を読み直して、選び直せるようにする
-  if (c && (c.area || c.prefecture)) restoreDestination(c);
+  if (c) restoreDestinations(c);
 }
 
-async function restoreDestination(c) {
+async function restoreDestinations(c) {
+  const id = c.id;
+  let areas = null;
   try {
-    const areas = await ensureAreas();
-    const prefId = c.prefecture ?? Number(Object.keys(areas).find((p) => areas[p].some((a) => a.id === c.area)));
-    if (!prefId) return;
-    $("fPref").value = String(prefId);
-    const sel = $("fArea");
-    const list = areas[prefId] ?? [];
-    sel.replaceChildren(...(list.length
-      ? [new Option("選んでください", ""), ...list.map((a) => new Option(a.name, a.id))]
-      : [new Option("（県内すべて）", "")]));
-    sel.disabled = list.length === 0;
-    sel.value = c.area ? String(c.area) : "";
-    await loadHotels(true);
-  } catch {
-    // 読めなくても、保存済みのホテルのまま編集できる
+    areas = await ensureAreas();
+  } catch { /* 名前・都道府県が分からなくても、ホテルは読める */ }
+  if (editor.editingId !== id) return;
+  for (const d of editor.dests) {
+    if (d.pref === null && areas) {
+      d.pref = Number(Object.keys(areas).find((p) => areas[p].some((a) => a.id === d.id))) || null;
+    }
+    if (!d.name && d.pref && areas) d.name = areas[d.pref]?.find((a) => a.id === d.id)?.name ?? "";
   }
+  const firstPref = editor.dests.find((d) => d.pref)?.pref;
+  if (firstPref) {
+    $("fPref").value = String(firstPref);
+    showAreas(firstPref);
+  }
+  for (const d of [...editor.dests]) {
+    await loadDestHotels(d, false);
+    if (editor.editingId !== id) return;
+  }
+  // エリアの一覧に出たホテルは「その他」から外す
+  const listed = new Set(editor.dests.flatMap((d) => d.hotels ?? []).map((h) => h.code));
+  editor.extraHotels = editor.extraHotels.filter((h) => !listed.has(h.code));
+  showHotels();
 }
 
 function onSave(ev) {
@@ -678,17 +727,18 @@ function onSave(ev) {
   const checkin = $("fIn").value;
   const checkout = $("fOut").value;
   if (!checkin || !checkout || checkout <= checkin) return err("宿泊日を確認してください");
-  const hotels = editor.hotels.filter((h) => editor.selected.has(h.code));
+  if (editor.dests.some((d) => d.hotels === null)) return err("ホテルを読み込んでいます。少し待ってから保存してください");
+  const hotels = allHotels().filter((h) => editor.selected.has(h.code));
   if (hotels.length === 0) return err("ホテルを1軒以上選んでください");
   if (hotels.length > MAX_HOTELS) return err(`ホテルは${MAX_HOTELS}軒までにしてください`);
   const max = Number($("fMax").value);
   if (!Number.isInteger(max) || max < 0) return err("上限価格は0以上の整数で入力してください");
 
+  const destName = editor.dests.map((d) => d.name).filter(Boolean).join(" / ");
   const c = normalize({
     id: editor.editingId ?? crypto.randomUUID(),
-    name: $("fName").value.trim() || (hotels.length === 1 ? hotels[0].name : editor.destName),
-    area: editor.area,
-    prefecture: editor.area ? null : editor.prefecture,
+    name: $("fName").value.trim() || (hotels.length === 1 ? hotels[0].name : destName),
+    destinations: editor.dests.map(({ type, id, pref, name }) => ({ type, id, pref, name })),
     checkin,
     checkout,
     people: Number($("fPeople").value),

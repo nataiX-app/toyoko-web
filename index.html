@@ -18,7 +18,7 @@
 <main>
   <div id="notice" class="notice" hidden></div>
   <p id="empty" class="empty" hidden>
-    検索条件がまだありません。「＋ 条件を追加」から、エリアのホテルを選ぶか、東横イン公式サイトの検索結果の URL を貼り付けて追加してください。<br>
+    検索条件がまだありません。「＋ 条件を追加」から、エリア（複数可）とホテルを選んで追加してください。<br>
     条件はこのブラウザに保存され、次に開いたときにも残ります。
   </p>
   <ul id="list" class="list"></ul>
@@ -38,23 +38,11 @@
     </label>
 
     <fieldset>
-      <legend>行き先</legend>
-      <div class="tabs" role="tablist">
-        <button type="button" class="tab" data-tab="area" aria-selected="true">エリアから</button>
-        <button type="button" class="tab" data-tab="url" aria-selected="false">URLから</button>
-      </div>
-      <div data-pane="area">
-        <div class="row">
-          <label class="field">都道府県<select id="fPref"><option value="">選んでください</option></select></label>
-          <label class="field">エリア<select id="fArea" disabled></select></label>
-        </div>
-      </div>
-      <div data-pane="url" hidden>
-        <label class="field">公式サイトの検索結果の URL（エリア・都道府県・ホテル）
-          <input id="fUrl" type="url" placeholder="https://www.toyoko-inn.com/search/result/?area=…">
-        </label>
-        <button type="button" id="fUrlLoad">読み込む</button>
-      </div>
+      <legend>行き先（複数のエリアを選べます）</legend>
+      <label class="field">都道府県<select id="fPref"><option value="">選んでください</option></select></label>
+      <p id="areaMsg" class="muted"></p>
+      <ul id="areaList" class="checks areas" hidden></ul>
+      <div id="destChips" class="chips" hidden></div>
       <p id="hotelMsg" class="muted"></p>
       <div id="hotelBox" hidden>
         <div class="row tight">
