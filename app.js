@@ -416,6 +416,7 @@ function duplicateCondition(c) {
   openEditor(copy, "複製した条件を編集");
   // 複製するのはたいてい日程を変えるため
   $("fIn").focus();
+  editor.keepInView = $("fIn");
 }
 
 async function removeCondition(c) {
@@ -476,12 +477,17 @@ const editor = {
   /** 行き先に含まれないホテル（以前に URL から追加した条件など） */
   extraHotels: [],
   selected: new Set(),
+  /** ホテル一覧が上に読み込まれても画面に残しておく入力欄（複製直後のチェックイン日）。画面をスクロールしたら外す */
+  keepInView: null,
   areasByPref: null,
   /** 一覧に出している都道府県 */
   pref: null,
 };
 
 function setupEditor() {
+  for (const type of ["wheel", "touchmove"]) {
+    $("editor").addEventListener(type, () => (editor.keepInView = null), { passive: true });
+  }
   const pref = $("fPref");
   let group = null;
   for (const p of PREFECTURES) {
@@ -676,6 +682,7 @@ function showHotels() {
   }
   $("hotelBox").hidden = ul.childElementCount === 0;
   updateHotelCount();
+  if (editor.keepInView && document.activeElement === editor.keepInView) editor.keepInView.scrollIntoView({ block: "center" });
 }
 
 function updateHotelCount() {
@@ -704,6 +711,7 @@ function formCond() {
 
 function openEditor(c, title) {
   editor.editingId = c?.id ?? null;
+  editor.keepInView = null;
   $("editorTitle").textContent = title ?? (c ? "条件を編集" : "条件を追加");
   $("formError").hidden = true;
   $("fName").value = c?.name ?? "";
