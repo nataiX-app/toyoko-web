@@ -9,8 +9,8 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="空室チェック">
-<link rel="stylesheet" href="style.css?v=20261203-1">
-<script src="app.js?v=20261203-1" defer></script>
+<link rel="stylesheet" href="style.css?v=20261203-2">
+<script src="app.js?v=20261203-2" defer></script>
 </head>
 <body>
 <header class="bar">
@@ -130,19 +130,19 @@
     <div class="cardHead">
       <h3 class="name"></h3>
       <div class="cardMenu">
-        <div class="menuRow">
-          <button type="button" class="link act-share">共有リンク</button>
-          <button type="button" class="link act-edit">編集</button>
-          <button type="button" class="link danger act-delete">削除</button>
-        </div>
-        <button type="button" class="link act-close" hidden title="チェック結果のリストを閉じる">結果を閉じる</button>
+        <button type="button" class="link act-share">共有リンク</button>
+        <button type="button" class="link act-edit">編集</button>
+        <button type="button" class="link danger act-delete">削除</button>
       </div>
     </div>
     <p class="summary muted"></p>
     <p class="sub muted"></p>
     <p class="stale warn" hidden>チェックインの日付が過ぎています。</p>
     <button type="button" class="primary act-check"><span class="spinner" hidden></span><span class="label">この条件で今すぐチェック</span></button>
-    <p class="checked muted"></p>
+    <div class="resultHead">
+      <p class="checked muted"></p>
+      <button type="button" class="link act-close" hidden title="チェック結果のリストを閉じる">結果を閉じる</button>
+    </div>
     <ul class="results"></ul>
   </li>
 </template>
