@@ -414,6 +414,8 @@ function duplicateCondition(c) {
   saveConditions();
   render();
   openEditor(copy, "複製した条件を編集");
+  // 複製するのはたいてい日程を変えるため
+  $("fIn").focus();
 }
 
 async function removeCondition(c) {
