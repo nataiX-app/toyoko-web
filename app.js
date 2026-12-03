@@ -333,6 +333,12 @@ function render() {
     li.querySelector(".act-share").onclick = () => share(c);
 
     const r = results.get(c.id);
+    const close = li.querySelector(".act-close");
+    close.hidden = !r || busy;
+    close.onclick = () => {
+      results.delete(c.id);
+      render();
+    };
     if (r) {
       li.querySelector(".checked").textContent = r.error
         ? `${r.time} 取得エラー: ${r.error}`
