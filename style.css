@@ -92,6 +92,10 @@ main { max-width: 760px; margin: 0 auto; padding: 16px; }
 .card h3 { margin: 0; font-size: 17px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .card p { margin: 2px 0; }
 .cardMenu { display: flex; gap: 2px; align-items: flex-start; flex: none; }
+/* 狭い画面では操作を2段（2列）にして名前の幅を残す */
+@media (max-width: 480px) {
+  .cardMenu { display: grid; grid-template-columns: auto auto; justify-items: end; }
+}
 .act-check { margin-top: 10px; display: inline-flex; align-items: center; gap: 8px; }
 /* 「〇〇時点」の行の右端に「結果を閉じる」 */
 .resultHead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

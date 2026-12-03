@@ -326,6 +326,7 @@ function render() {
     btn.querySelector(".spinner").hidden = !busy;
     btn.querySelector(".label").textContent = busy ? "チェック中…" : "この条件で今すぐチェック";
     btn.onclick = () => runCheck(c.id);
+    li.querySelector(".act-copy").onclick = () => duplicateCondition(c);
     li.querySelector(".act-edit").onclick = () => openEditor(c);
     li.querySelector(".act-edit").disabled = busy;
     li.querySelector(".act-delete").onclick = () => removeCondition(c);
@@ -404,6 +405,15 @@ function showLink(url) {
   $("linkText").value = url;
   $("linkDialog").showModal();
   $("linkText").select();
+}
+
+/** 条件を複製して元の条件のすぐ下に置き、日程などを変えられるよう編集画面を開く */
+function duplicateCondition(c) {
+  const copy = { ...structuredClone(c), id: crypto.randomUUID() };
+  conditions.splice(conditions.indexOf(c) + 1, 0, copy);
+  saveConditions();
+  render();
+  openEditor(copy, "複製した条件を編集");
 }
 
 async function removeCondition(c) {
@@ -690,9 +700,9 @@ function formCond() {
   };
 }
 
-function openEditor(c) {
+function openEditor(c, title) {
   editor.editingId = c?.id ?? null;
-  $("editorTitle").textContent = c ? "条件を編集" : "条件を追加";
+  $("editorTitle").textContent = title ?? (c ? "条件を編集" : "条件を追加");
   $("formError").hidden = true;
   $("fName").value = c?.name ?? "";
   const today = todayJST();
